@@ -354,6 +354,8 @@ extension KeyboardAction {
         ) {
             guard keyboardBehavior.shouldSwitchToPreferredKeyboardType(after: gesture, on: action) else { return }
             let newType = keyboardBehavior.preferredKeyboardType(after: gesture, on: action)
+            // Setting the same type would still redraw every key.
+            if keyboardContext.keyboardType == newType { return }
             keyboardContext.keyboardType = newType
         }
 

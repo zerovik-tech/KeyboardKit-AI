@@ -29,6 +29,7 @@ public extension KeyboardContext {
 
     /// Set ``keyboardType`` to the provided type.
     func setKeyboardType(_ type: Keyboard.KeyboardType) {
+        if keyboardType == type { return }
         keyboardType = type
     }
 }

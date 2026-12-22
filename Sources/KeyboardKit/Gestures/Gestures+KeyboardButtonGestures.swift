@@ -78,11 +78,17 @@ extension Gestures {
         private let dragAction: KeyboardDragGestureAction?
         private let endAction: KeyboardGestureAction?
 
+        /// Gesture values that are only read by the handlers.
+        ///
+        /// These are kept in a reference, since changing them
+        /// in `@State` redraws the button on every drag event.
         @State
-        private var lastDragValue: DragGesture.Value?
+        private var gestureState = HandlerState()
 
-        @State
-        private var shouldApplyReleaseAction = true
+        final class HandlerState {
+            var lastDragValue: DragGesture.Value?
+            var shouldApplyReleaseAction = true
+        }
 
         var body: some View {
             view.overlay(
@@ -138,7 +144,7 @@ private extension Gestures.KeyboardButtonGestures {
     }
 
     func handleDrag(in geo: GeometryProxy, value: DragGesture.Value) {
-        lastDragValue = value
+        gestureState.lastDragValue = value
         calloutContext?.actionContext.updateSelection(with: value.translation)
         dragAction?(value.startLocation, value.location)
     }
@@ -163,7 +169,7 @@ private extension Gestures.KeyboardButtonGestures {
 
     func handleReleaseInside(in geo: GeometryProxy) {
         updateShouldApplyReleaseAction()
-        guard shouldApplyReleaseAction else { return }
+        guard gestureState.shouldApplyReleaseAction else { return }
         releaseAction?()
     }
 
@@ -188,12 +194,12 @@ private extension Gestures.KeyboardButtonGestures {
     }
 
     func resetGestureState() {
-        lastDragValue = nil
-        shouldApplyReleaseAction = true
+        gestureState.lastDragValue = nil
+        gestureState.shouldApplyReleaseAction = true
     }
 
     func shouldApplyReleaseOutsize(for geo: GeometryProxy) -> Bool {
-        guard let dragValue = lastDragValue else { return false }
+        guard let dragValue = gestureState.lastDragValue else { return false }
         let rect = CGRect.releaseOutsideToleranceArea(for: geo, tolerance: releaseOutsideTolerance)
         let isInsideRect = rect.contains(dragValue.location)
         return isInsideRect
@@ -201,7 +207,8 @@ private extension Gestures.KeyboardButtonGestures {
 
     func updateShouldApplyReleaseAction() {
         guard let context = calloutContext?.actionContext else { return }
-        shouldApplyReleaseAction = shouldApplyReleaseAction && !context.hasSelectedAction
+        let state = gestureState
+        state.shouldApplyReleaseAction = state.shouldApplyReleaseAction && !context.hasSelectedAction
     }
 }
 

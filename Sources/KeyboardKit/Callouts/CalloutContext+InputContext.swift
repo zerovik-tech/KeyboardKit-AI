@@ -71,8 +71,9 @@ public extension CalloutContext.InputContext {
     
     /// Reset the context. This will dismiss the callout.
     func reset() {
-        action = nil
-        buttonFrame = .zero
+        // Each publish redraws the callout, so only publish real changes.
+        if action != nil { action = nil }
+        if buttonFrame != .zero { buttonFrame = .zero }
     }
     
     /// Reset the context with a slight delay.
@@ -89,8 +90,10 @@ public extension CalloutContext.InputContext {
     /// Update the current input for a certain action.
     func updateInput(for action: KeyboardAction?, in geo: GeometryProxy) {
         self.lastActionDate = Date()
-        self.action = action
-        self.buttonFrame = geo.frame(in: .named(coordinateSpace))
+        // This runs on every key press, so only publish real changes.
+        if self.action != action { self.action = action }
+        let frame = geo.frame(in: .named(coordinateSpace))
+        if self.buttonFrame != frame { self.buttonFrame = frame }
     }
 }
 

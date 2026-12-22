@@ -147,7 +147,8 @@ public extension CalloutContext.ActionContext {
         let index = isLeading ? offset : actions.count - offset - 1
         let currentIndex = self.selectedIndex
         let newIndex = isIndexValid(index) ? index : startIndex
-        if currentIndex != newIndex { triggerHapticFeedbackForSelectionChange() }
+        guard currentIndex != newIndex else { return }
+        triggerHapticFeedbackForSelectionChange()
         self.selectedIndex = newIndex
     }
 }

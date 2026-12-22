@@ -272,6 +272,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     }
 
     open func setKeyboardType(_ type: Keyboard.KeyboardType) {
+        // Setting the same type would still redraw every key.
+        if state.keyboardContext.keyboardType == type { return }
         state.keyboardContext.keyboardType = type
     }
 
