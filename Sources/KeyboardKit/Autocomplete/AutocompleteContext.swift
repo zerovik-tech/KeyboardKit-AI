@@ -115,9 +115,40 @@ public class AutocompleteContext: ObservableObject {
     }
 
     /// Reset the autocomplete contexts.
+    ///
+    /// Values are only set when they change, since setting
+    /// a published value redraws every view that observes
+    /// this context.
     public func reset() {
-        isLoading = false
-        lastError = nil
-        suggestions = []
+        if isLoading { isLoading = false }
+        if lastError != nil { lastError = nil }
+        if !suggestions.isEmpty { suggestions = [] }
+    }
+
+    /// Set ``suggestionsFromService``, but only if this will
+    /// change the service or the presented suggestions.
+    func setSuggestionsFromServiceIfChanged(
+        _ newSuggestions: [Autocomplete.Suggestion]
+    ) {
+        let capped = Array(newSuggestions.prefix(suggestionsDisplayCount))
+        let isSameService = suggestionsFromService.hasSameContent(as: newSuggestions)
+        let isSamePresented = suggestions.hasSameContent(as: capped)
+        if isSameService && isSamePresented { return }
+        suggestionsFromService = newSuggestions
+    }
+}
+
+private extension Array where Element == Autocomplete.Suggestion {
+
+    /// Whether the suggestions present the same content.
+    func hasSameContent(as other: [Autocomplete.Suggestion]) -> Bool {
+        guard count == other.count else { return false }
+        return zip(self, other).allSatisfy {
+            $0.text == $1.text &&
+            $0.type == $1.type &&
+            $0.title == $1.title &&
+            $0.subtitle == $1.subtitle &&
+            $0.source == $1.source
+        }
     }
 }

@@ -211,6 +211,8 @@ private extension GestureButton {
     }
     
     func setScrollGestureDisabledState(_ new: Bool) {
+        // Only buttons in a scroll view use this, so skip the redraw for others.
+        guard isInScrollView else { return }
         if scrollState.isScrollGestureDisabled == new { return }
         scrollState.isScrollGestureDisabled = new
     }
@@ -220,7 +222,7 @@ private extension GestureButton {
 
     /// We should always reset the state when a gesture ends.
     func reset() {
-        state.isPressed = false
+        if state.isPressed { state.isPressed = false }
         state.longPressDate = Date()
         state.repeatDate = Date()
         tryStopRepeatTimer()

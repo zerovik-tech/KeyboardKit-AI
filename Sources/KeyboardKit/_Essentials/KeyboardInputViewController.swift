@@ -330,15 +330,29 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
         return !textDocumentProxy.isReadingFullDocumentContext
     }
 
+    /// The task of the latest autocomplete operation.
+    private var autocompleteTask: Task<Void, Never>?
+
+    /// The text of the latest autocomplete operation, if any.
+    private var lastAutocompleteText: String??
+
     /// Perform an autocomplete operation.
+    ///
+    /// This is called both after a key press and after the
+    /// text changes, so it skips text that it has already
+    /// looked up, and cancels a lookup that is outdated.
     open func performAutocomplete() {
         guard isAutocompleteEnabled else { return }
         let text = autocompleteText
+        if case .some(let lastText) = lastAutocompleteText, lastText == text { return }
+        lastAutocompleteText = .some(text)
+        autocompleteTask?.cancel()
         let context = state.autocompleteContext
         let service = services.autocompleteService
-        Task {
+        autocompleteTask = Task {
             do {
-                let suggestions = try await service.autocompleteSuggestions(for: autocompleteText ?? "")
+                let suggestions = try await service.autocompleteSuggestions(for: text ?? "")
+                if Task.isCancelled { return }
                 var nextCharacterPredictions: [Character: Double] = [:]
                 if context.isNextCharacterPredictionEnabled {
                     nextCharacterPredictions = try await service.nextCharacterPredictions(
@@ -346,11 +360,13 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
                         suggestions: suggestions
                     )
                 }
+                if Task.isCancelled { return }
                 updateAutocompleteContext(
                     with: suggestions,
                     nextCharacterPredictions: nextCharacterPredictions
                 )
             } catch {
+                if Task.isCancelled { return }
                 updateAutocompleteContext(with: error)
             }
         }
@@ -358,6 +374,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
     /// Reset the current autocomplete state.
     open func resetAutocomplete() {
+        lastAutocompleteText = nil
+        autocompleteTask?.cancel()
         state.autocompleteContext.reset()
     }
 
@@ -401,8 +419,11 @@ private extension KeyboardInputViewController {
         nextCharacterPredictions: [Character: Double]
     ) {
         DispatchQueue.main.async { [weak self] in
-            self?.state.autocompleteContext.nextCharacterPredictions = nextCharacterPredictions
-            self?.state.autocompleteContext.suggestionsFromService = result
+            guard let context = self?.state.autocompleteContext else { return }
+            if context.nextCharacterPredictions != nextCharacterPredictions {
+                context.nextCharacterPredictions = nextCharacterPredictions
+            }
+            context.setSuggestionsFromServiceIfChanged(result)
         }
     }
     

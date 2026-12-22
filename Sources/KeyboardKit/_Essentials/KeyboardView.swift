@@ -109,7 +109,7 @@ public struct KeyboardView<
         self.buttonViewBuilder = buttonView
         self.emojiKeyboardBuilder = emojiKeyboard
         self.toolbarBuilder = toolbar
-        _autocompleteContext = ObservedObject(wrappedValue: autocompleteContext)
+        self.autocompleteContext = autocompleteContext
         _calloutContext = ObservedObject(wrappedValue: calloutContext ?? .disabled)
         _keyboardContext = ObservedObject(wrappedValue: keyboardContext)
     }
@@ -148,8 +148,9 @@ public struct KeyboardView<
         return style
     }
 
-    @ObservedObject
-    private var autocompleteContext: AutocompleteContext
+    /// This is not observed here, so that new suggestions
+    /// only redraw the toolbar and not every keyboard key.
+    private let autocompleteContext: AutocompleteContext
 
     @ObservedObject
     private var calloutContext: CalloutContext
@@ -260,17 +261,33 @@ private extension KeyboardView {
     }
 
     var toolbar: some View {
-        toolbarBuilder((
-            autocompleteAction: actionHandler.handle(_:),
-            style: styleProvider.autocompleteToolbarStyle,
-            view: Autocomplete.Toolbar(
-                suggestions: autocompleteContext.suggestions,
-                locale: keyboardContext.locale,
+        KeyboardViewAutocompleteObserver(context: autocompleteContext) { context in
+            toolbarBuilder((
+                autocompleteAction: actionHandler.handle(_:),
                 style: styleProvider.autocompleteToolbarStyle,
-                suggestionAction: actionHandler.handle(_:)
-            )
-        ))
+                view: Autocomplete.Toolbar(
+                    suggestions: context.suggestions,
+                    locale: keyboardContext.locale,
+                    style: styleProvider.autocompleteToolbarStyle,
+                    suggestionAction: actionHandler.handle(_:)
+                )
+            ))
+        }
         .frame(minHeight: styleProvider.autocompleteToolbarStyle.height)
+    }
+}
+
+/// This view observes an autocomplete context, so that only
+/// its content is redrawn when the suggestions change.
+private struct KeyboardViewAutocompleteObserver<Content: View>: View {
+
+    @ObservedObject
+    var context: AutocompleteContext
+
+    let content: (AutocompleteContext) -> Content
+
+    var body: some View {
+        content(context)
     }
 }
 

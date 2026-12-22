@@ -110,9 +110,10 @@ public extension CalloutContext.ActionContext {
     
     /// Reset the context. This will dismiss the callout.
     func reset() {
-        actions = []
-        selectedIndex = -1
-        buttonFrame = .zero
+        // This runs after every key press, so only publish real changes.
+        if !actions.isEmpty { actions = [] }
+        if selectedIndex != -1 { selectedIndex = -1 }
+        if buttonFrame != .zero { buttonFrame = .zero }
     }
     
     /// Trigger haptic feedback for selection change.

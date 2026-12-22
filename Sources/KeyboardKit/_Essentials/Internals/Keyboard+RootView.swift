@@ -21,11 +21,28 @@ extension Keyboard {
         var view: () -> ViewType
         
 
+        /// Only the keyboard context is observed here, since
+        /// this view redraws all content when it changes. The
+        /// other contexts change often, e.g. with suggestions
+        /// on every key press, and their views observe them.
         @EnvironmentObject
-        private var autocompleteContext: AutocompleteContext
+        private var keyboardContext: KeyboardContext
+
+        var body: some View {
+            view()
+                .background(SettingsSyncView())
+        }
+    }
+}
+
+private extension Keyboard {
+
+    /// This view syncs settings to the contexts, without
+    /// redrawing the root view when the contexts change.
+    struct SettingsSyncView: View {
 
         @EnvironmentObject
-        private var calloutContext: CalloutContext
+        private var autocompleteContext: AutocompleteContext
 
         @EnvironmentObject
         private var dictationContext: DictationContext
@@ -51,7 +68,7 @@ extension Keyboard {
 
 
         var body: some View {
-            view()
+            Color.clear
                 .onChange(of: autocompleteSettings.lastChanged) { _ in
                     autocompleteContext.sync(with: autocompleteSettings)
                 }

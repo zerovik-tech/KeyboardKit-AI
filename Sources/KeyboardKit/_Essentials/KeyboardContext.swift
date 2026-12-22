@@ -162,6 +162,8 @@ public class KeyboardContext: ObservableObject {
         _ value: Bool,
         animated: Bool
     ) {
+        // Setting the same value would still redraw the whole keyboard.
+        if isSpaceDragGestureActive == value { return }
         if animated {
             withAnimation { isSpaceDragGestureActive = value }
         } else {
