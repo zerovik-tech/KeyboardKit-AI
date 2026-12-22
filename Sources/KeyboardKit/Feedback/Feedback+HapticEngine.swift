@@ -47,6 +47,9 @@ public extension Feedback {
             case .selectionChanged: selectionGenerator.selectionChanged()
             case .none: return
             }
+            // Keep the haptic engine ready for the next key press,
+            // so the feedback is not delayed by starting it again.
+            prepare(feedback)
             #endif
         }
 
