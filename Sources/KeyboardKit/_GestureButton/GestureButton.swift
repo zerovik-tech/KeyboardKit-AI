@@ -158,6 +158,56 @@ private extension GestureButton {
             Color.clear
                 .contentShape(Rectangle())
                 .simultaneousGesture(gesture(for: geo))
+                .gestureButtonTouchDown(
+                    isEnabled: !isInScrollView,
+                    touchDown: handleTouchDown,
+                    touchUp: handleTouchUp
+                )
+        }
+    }
+
+    /// Handle a touch down from the UIKit touch-down handler.
+    ///
+    /// From iOS 27, `DragGesture(minimumDistance: 0)` waits
+    /// about 100 ms, or until the touch ends, before it sees
+    /// a touch, which delays the press with its feedback. A
+    /// UIKit recognizer sees the touch right away, so it is
+    /// used for the press, while drags and releases are still
+    /// handled by the drag gesture.
+    func handleTouchDown() {
+        state.touchID += 1
+        state.isTouchActive = true
+        state.ignoresLateDrag = false
+        if scrollState.isScrolling { return }
+        if state.gestureWasStarted { return }
+        state.gestureWasStarted = true
+        state.needsDragStart = true
+        state.lastGestureValue = nil
+        tryHandlePress(nil)
+    }
+
+    /// Handle a touch up from the UIKit touch-down handler.
+    ///
+    /// The drag gesture normally releases the button. If it
+    /// never saw the touch, release the button here instead,
+    /// so a quick tap is not lost and the button not stuck.
+    func handleTouchUp(isCancelled: Bool) {
+        state.isTouchActive = false
+        let touchID = state.touchID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard state.touchID == touchID else { return }
+            guard state.gestureWasStarted, state.needsDragStart else { return }
+            state.gestureWasStarted = false
+            state.needsDragStart = false
+            state.ignoresLateDrag = true
+            let shouldTrigger = state.isPressed
+            reset()
+            guard shouldTrigger else { return }
+            if !isCancelled {
+                state.releaseDate = tryTriggerDoubleTap() ? .distantPast : Date()
+                releaseInsideAction?()
+            }
+            endAction?()
         }
     }
     
@@ -177,8 +227,13 @@ private extension GestureButton {
     func handleDragWithState(
         _ value: DragGesture.Value
     ) {
+        if state.ignoresLateDrag { return }
         state.lastGestureValue = value
         if scrollState.isScrolling { return }
+        if state.needsDragStart {
+            state.needsDragStart = false
+            if state.isPressed { dragStartAction?(value) }
+        }
         tryHandleDrag(value)
         if state.gestureWasStarted { return }
         state.gestureWasStarted = true
@@ -200,6 +255,10 @@ private extension GestureButton {
         _ value: DragGesture.Value,
         in geo: GeometryProxy
     ) {
+        if state.ignoresLateDrag {
+            state.ignoresLateDrag = false
+            return
+        }
         defer { resetGestureWasStarted() }
         guard state.gestureWasStarted else { return }
         setScrollGestureDisabledState(false)
@@ -208,6 +267,7 @@ private extension GestureButton {
     
     func resetGestureWasStarted() {
         state.gestureWasStarted = false
+        state.needsDragStart = false
     }
     
     func setScrollGestureDisabledState(_ new: Bool) {
@@ -229,11 +289,11 @@ private extension GestureButton {
     }
 
     /// Try to handle any new drag gestures as a press event.
-    func tryHandlePress(_ value: DragGesture.Value) {
+    func tryHandlePress(_ value: DragGesture.Value?) {
         if state.isPressed { return }
         state.isPressed = true
         pressAction?()
-        dragStartAction?(value)
+        if let value { dragStartAction?(value) }
         tryTriggerCancelAfterDelay()
         tryTriggerLongPressAfterDelay()
         tryTriggerRepeatAfterDelay()
@@ -280,6 +340,9 @@ private extension GestureButton {
         let delay = state.cancelDelay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard state.lastGestureValue?.location == value?.location else { return }
+            // A press from the touch-down handler has no drag value yet,
+            // so only cancel it once the touch has really ended.
+            if value == nil && state.isTouchActive { return }
             self.reset()
             self.endAction?()
         }
@@ -369,4 +432,84 @@ private extension GestureButton {
     
     return Preview()
 }
+// MARK: - Touch Down
+
+private extension View {
+
+    /// Call an action as soon as a touch lands on the view.
+    @ViewBuilder
+    func gestureButtonTouchDown(
+        isEnabled: Bool,
+        touchDown: @escaping () -> Void,
+        touchUp: @escaping (_ isCancelled: Bool) -> Void
+    ) -> some View {
+        #if os(iOS)
+        if #available(iOS 18.0, *), isEnabled {
+            self.gesture(GestureButtonTouchDownGesture(touchDown: touchDown, touchUp: touchUp))
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+@available(iOS 18.0, *)
+private struct GestureButtonTouchDownGesture: UIGestureRecognizerRepresentable {
+
+    let touchDown: () -> Void
+    let touchUp: (_ isCancelled: Bool) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> GestureButtonTouchDownRecognizer {
+        let recognizer = GestureButtonTouchDownRecognizer()
+        updateUIGestureRecognizer(recognizer, context: context)
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: GestureButtonTouchDownRecognizer, context: Context) {
+        recognizer.onTouchDown = touchDown
+        recognizer.onTouchUp = touchUp
+    }
+}
+
+/// This recognizer reports touch downs, but never recognizes
+/// a gesture, so it never blocks or delays other gestures.
+private final class GestureButtonTouchDownRecognizer: UIGestureRecognizer {
+
+    var onTouchDown: (() -> Void)?
+    var onTouchUp: ((_ isCancelled: Bool) -> Void)?
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouchDown?()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouchUp?(false)
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouchUp?(true)
+        state = .failed
+    }
+
+    // Never let other gestures fail this recognizer, so it is told when the touch ends.
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+}
+#endif
 #endif

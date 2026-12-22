@@ -42,6 +42,10 @@ class GestureButtonState: ObservableObject {
     }
     
     var gestureWasStarted = false
+    var needsDragStart = false
+    var ignoresLateDrag = false
+    var isTouchActive = false
+    var touchID = 0
     var isPressedBinding: Binding<Bool>
     var isRemoved = false
     var lastGestureValue: DragGesture.Value?
